@@ -323,7 +323,7 @@
         '<div><span>INVOICE TOTAL (₹)</span><span>' + money(c.grand) + '</span></div>' +
       '</div></div>' +
       '<div class="sign"><div>Received the goods in good condition.<br><br>Receiver\'s signature</div><div class="r"><div>For <b>Techwave Enterprises</b></div><div>Authorized Signatory</div></div></div></div>';
-    h += '<div class="foot">Your Trusted Partner in Industrial Electrical Solutions</div>';
+    h += '<div class="foot">Your Trusted Partner</div>';
 
     var sh = $("#sheet");
     if (sh) {
