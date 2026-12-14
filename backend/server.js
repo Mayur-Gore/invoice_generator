@@ -7,6 +7,7 @@ const dbOperations = require('./db/operations');
 // Route handlers
 const authRoutes = require('./routes/authRoutes');
 const invoiceRoutes = require('./routes/invoiceRoutes');
+const proformaRoutes = require('./routes/proformaRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -79,6 +80,7 @@ app.get('/health', async (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/invoices', invoiceRoutes);
+app.use('/api/proforma-invoices', proformaRoutes);
 
 // 404 JSON fallback
 app.use((req, res) => {

@@ -1163,6 +1163,34 @@ table.qitems tr.last td {
   color: #92400e
 }
 
+.bill-type.proforma {
+  background: #ede9fe;
+  color: #5b21b6
+}
+
+.bills-section-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 2px 2px;
+  margin-top: 6px;
+  border-bottom: 1.5px solid var(--line);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  color: var(--navy)
+}
+
+.bills-section-head:first-child {
+  margin-top: 0
+}
+
+table.items.pi-items td.desc {
+  min-width: 42mm;
+}
+
 .status-badge {
   font-size: 11px;
   font-weight: 700;

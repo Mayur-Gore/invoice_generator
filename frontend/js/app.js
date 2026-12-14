@@ -10,11 +10,17 @@
       function today() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) }
 
       var COMPANY_KEYS = ["coAddress", "coPhone", "coEmail", "coGstin", "coState", "coStateCode", "bank"];
+      var NEW_BANK_DETAILS = "NAME: TECHWAVE ENTERPRISES\nAccount No: 21290200007492\nIFSC CODE: FDRL0002129\nBank Name: Federal Bank Ltd.";
+      var ACTIVE_MODE_KEY = "techwave_active_mode";
+      function isProformaActive() {
+        var sel = $("#docTypeMaster");
+        return !!(sel && sel.value === "proforma");
+      }
 
       function blankItem() { return { name: "", desc: "", hsn: "", qty: 1, unit: "Nos.", rate: 0, disc: 0, gst: 18 } }
       function defaults() {
         return {
-          coAddress: "Fourth Floor Ten No.1, LIG 20, Navi Mumbai, - 400706", coPhone: "9975589895, 9823158790", coEmail: "techwave8790@gmail.com", coGstin: "27AAFPY8345R1ZJ", coState: "Maharashtra", coStateCode: "27", bank: "A/c No.: 4168976430",
+          coAddress: "Fourth Floor Ten No.1, LIG 20, Navi Mumbai, - 400706", coPhone: "9975589895, 9823158790", coEmail: "techwave8790@gmail.com", coGstin: "27AAFPY8345R1ZJ", coState: "Maharashtra", coStateCode: "27", bank: NEW_BANK_DETAILS,
           invNo: "", transport: "", poNo: "", poDate: "", supplyDate: today(), supplyTime: "17:00", vehicle: "", placeOfSupply: "",
           bName: "", bAddress: "", bState: "Maharashtra", bStateCode: "27", bGstin: RECEIVER_GSTIN,
           same: true, cName: "", cAddress: "", cState: "", cStateCode: "", cGstin: "27AAFPY8345R1ZJ",
@@ -30,12 +36,13 @@
         var saved = JSON.parse(localStorage.getItem(KEY) || "null");
         if (saved && typeof saved === "object") { S = Object.assign(defaults(), saved); if (!S.items || !S.items.length) S.items = [blankItem()] }
       } catch (e) { }
+      if (S.docType !== "invoice" && S.docType !== "quotation") S.docType = "invoice";
       if (!S.bGstin) S.bGstin = RECEIVER_GSTIN;
       /* fill the new defaults into company details saved by an earlier version */
       var D0 = defaults();
       if (!S.coAddress) S.coAddress = D0.coAddress;
       if (!S.coPhone || S.coPhone === "8356058098") S.coPhone = D0.coPhone;
-      if (!S.bank) S.bank = D0.bank;
+      if (!S.bank || S.bank.indexOf("4168976430") !== -1) S.bank = NEW_BANK_DETAILS;
       if (S.terms === "1. Interest @24% will be charged on invoices not paid on due date.\n2. All disputes subject to Pune jurisdiction only.") S.terms = D0.terms;
       // Load selected invoice from previous bills view
 if (localStorage.getItem('selectedInvoice')) {
@@ -120,6 +127,7 @@ if (localStorage.getItem('selectedInvoice')) {
       function pct(n) { return n ? (Math.round(n * 100) / 100) + "%" : "" }
 
       function render() {
+        if (isProformaActive()) return;
         var c = compute(), cons = consigneeOf(), landscape = S.orientation === "landscape";
         var h = "";
         if (S.docType === "quotation") { commitSheet(quoteHtml(c, cons), landscape); return }
@@ -294,9 +302,38 @@ if (localStorage.getItem('selectedInvoice')) {
       });
 
       /* ---------- simple fields ---------- */
+      function activateMode(mode) {
+        var stdBody = $("#standardFormBody"), piBody = $("#proformaFormBody"), master = $("#docTypeMaster");
+        try { localStorage.setItem(ACTIVE_MODE_KEY, mode); } catch (e) {}
+        if (master && master.value !== mode) master.value = mode;
+        if (mode === "proforma") {
+          if (stdBody) stdBody.style.display = "none";
+          if (piBody) piBody.style.display = "flex";
+          if (window.ProformaApp) window.ProformaApp.activate();
+        } else {
+          if (piBody) piBody.style.display = "none";
+          if (stdBody) stdBody.style.display = "flex";
+          if (S.docType !== mode) {
+            S.docType = mode;
+            onDocType();
+          } else {
+            applyDocType();
+          }
+          syncForm();
+          renderItems();
+          render();
+          updateEditModeUI();
+          syncNextNoFromDb();
+        }
+      }
+
       function syncForm() {
         $$("[data-k]").forEach(function (el) {
           var k = el.getAttribute("data-k");
+          if (k === "docType") {
+            el.value = isProformaActive() ? "proforma" : S.docType;
+            return;
+          }
           if (el.type === "checkbox") el.checked = !!S[k]; else el.value = S[k] == null ? "" : S[k];
         });
         $("#consigneeFields").style.display = S.same ? "none" : "";
@@ -304,9 +341,12 @@ if (localStorage.getItem('selectedInvoice')) {
       $$("[data-k]").forEach(function (el) {
         el.addEventListener("input", function () {
           var k = el.getAttribute("data-k");
+          if (k === "docType") {
+            activateMode(el.value);
+            return;
+          }
           S[k] = el.type === "checkbox" ? el.checked : el.value;
           if (k === "same") $("#consigneeFields").style.display = S.same ? "none" : "";
-          if (k === "docType") onDocType();
           persist(); render();
         });
         el.addEventListener("change", function () { if (el.type === "checkbox") el.dispatchEvent(new Event("input")) });
@@ -314,6 +354,7 @@ if (localStorage.getItem('selectedInvoice')) {
 
       /* ---------- buttons ---------- */
       $("#btnPrint").addEventListener("click", function () {
+        if (isProformaActive() && window.ProformaApp) { window.ProformaApp.recordAndPrint(); return; }
         recordAndPrint();
       });
       function startNewInvoice(skipConfirm) {
@@ -324,7 +365,10 @@ if (localStorage.getItem('selectedInvoice')) {
         S = d; S.recNo = ""; S.invNo = nextInvNo(); persist(); applyDocType(); syncForm(); renderItems(); render(); updateEditModeUI();
         syncNextNoFromDb();
       }
-      $("#btnReset").addEventListener("click", function () { startNewInvoice(false); });
+      $("#btnReset").addEventListener("click", function () {
+        if (isProformaActive() && window.ProformaApp) { window.ProformaApp.startNew(false); return; }
+        startNewInvoice(false);
+      });
       function tab(which) {
         document.body.className = "tab-" + which;
         $("#tabEdit").classList.toggle("on", which === "edit");
@@ -540,6 +584,7 @@ if (localStorage.getItem('selectedInvoice')) {
       var btnSaveDb = $("#btnSaveDb");
       if (btnSaveDb) {
         btnSaveDb.addEventListener("click", function () {
+          if (isProformaActive() && window.ProformaApp) { window.ProformaApp.saveToMongoDb(false); return; }
           saveToMongoDb(false);
         });
       }
@@ -577,8 +622,10 @@ if (localStorage.getItem('selectedInvoice')) {
             if (dbSeq > curSeq) {
               S.invNo = data.nextNo;
               persist();
-              syncForm();
-              render();
+              if (!isProformaActive()) {
+                syncForm();
+                render();
+              }
             }
           }
         } catch (e) { }
@@ -603,9 +650,15 @@ if (localStorage.getItem('selectedInvoice')) {
       }
 
       var btnBannerUpdate = $("#btnBannerUpdate");
-      if (btnBannerUpdate) btnBannerUpdate.addEventListener("click", function () { saveToMongoDb(false); });
+      if (btnBannerUpdate) btnBannerUpdate.addEventListener("click", function () {
+        if (isProformaActive() && window.ProformaApp) { window.ProformaApp.saveToMongoDb(false); return; }
+        saveToMongoDb(false);
+      });
       var btnBannerNew = $("#btnBannerNew");
-      if (btnBannerNew) btnBannerNew.addEventListener("click", function () { startNewInvoice(true); });
+      if (btnBannerNew) btnBannerNew.addEventListener("click", function () {
+        if (isProformaActive() && window.ProformaApp) { window.ProformaApp.startNew(true); return; }
+        startNewInvoice(true);
+      });
 
       function stateFromDbDoc(doc) {
         var base = defaults();
@@ -624,6 +677,7 @@ if (localStorage.getItem('selectedInvoice')) {
           if (doc.company.stateCode !== undefined) base.coStateCode = doc.company.stateCode;
           if (doc.company.bank !== undefined) base.bank = doc.company.bank;
         }
+        if (!base.bank || base.bank.indexOf("4168976430") !== -1) base.bank = NEW_BANK_DETAILS;
         if (doc.receiver) {
           base.bName = doc.receiver.name != null ? doc.receiver.name : base.bName;
           base.bAddress = doc.receiver.address != null ? doc.receiver.address : base.bAddress;
@@ -663,23 +717,32 @@ if (localStorage.getItem('selectedInvoice')) {
 
       function loadInvoiceIntoEditor(doc) {
         S = stateFromDbDoc(doc);
+        if (S.docType !== "invoice" && S.docType !== "quotation") S.docType = "invoice";
         persist();
-        applyDocType();
-        syncForm();
-        renderItems();
-        render();
-        updateEditModeUI();
+        activateMode(S.docType);
         closePrevBills();
         tab("edit");
         setMsg("Loaded " + (S.docType === "quotation" ? "Quotation " : "Invoice ") + S.invNo + " — edit any fields and click Update Bill.", false);
       }
 
       var prevBillsList = [];
+      var prevProformaList = [];
       var prevTypeFilter = "";
+
+      function setPrevFilterTab(type) {
+        prevTypeFilter = type || "";
+        var tabsEl = $("#prevBillsTypeTabs");
+        if (tabsEl) {
+          $$(".pill", tabsEl).forEach(function (p) {
+            p.classList.toggle("on", (p.getAttribute("data-type") || "") === prevTypeFilter);
+          });
+        }
+      }
 
       function openPrevBills() {
         var modal = $("#prevBillsModal");
         if (!modal) return;
+        setPrevFilterTab(isProformaActive() ? "proforma" : "");
         modal.style.display = "flex";
         fetchPrevBills();
       }
@@ -692,14 +755,21 @@ if (localStorage.getItem('selectedInvoice')) {
         var grid = $("#prevBillsGrid");
         if (grid) grid.innerHTML = '<div class="bills-empty">Loading saved bills...</div>';
         try {
-          var res = await fetch(window.apiUrl("/api/invoices"));
-          var data = await res.json();
-          if (data && data.success) {
-            prevBillsList = Array.isArray(data.data) ? data.data : [];
-            renderPrevBillsGrid();
-          } else {
-            if (grid) grid.innerHTML = '<div class="bills-empty">Could not load bills: ' + esc((data && data.message) || "Unknown error") + '</div>';
+          var results = await Promise.allSettled([
+            fetch(window.apiUrl("/api/invoices")).then(function (r) { return r.json(); }),
+            fetch(window.apiUrl("/api/proforma-invoices")).then(function (r) { return r.json(); })
+          ]);
+          var invRes = results[0].status === "fulfilled" ? results[0].value : null;
+          var piRes = results[1].status === "fulfilled" ? results[1].value : null;
+
+          prevBillsList = (invRes && invRes.success && Array.isArray(invRes.data)) ? invRes.data : [];
+          prevProformaList = (piRes && piRes.success && Array.isArray(piRes.data)) ? piRes.data : [];
+
+          if ((!invRes || !invRes.success) && (!piRes || !piRes.success)) {
+            if (grid) grid.innerHTML = '<div class="bills-empty">Could not load bills from server.</div>';
+            return;
           }
+          renderPrevBillsGrid();
         } catch (e) {
           if (grid) grid.innerHTML = '<div class="bills-empty">Unable to reach server to load previous bills.</div>';
         }
@@ -709,13 +779,66 @@ if (localStorage.getItem('selectedInvoice')) {
         return String(st || "").toLowerCase().replace(/\s+/g, "-");
       }
 
+      function renderStandardCard(doc) {
+        var isQuote = doc.docType === "quotation";
+        var cust = (doc.receiver && doc.receiver.name) || (doc.rawFormState && doc.rawFormState.bName) || "Unnamed Customer";
+        var total = doc.totals && doc.totals.grandTotal != null ? Number(doc.totals.grandTotal) : 0;
+        var itemCount = Array.isArray(doc.items) ? doc.items.length : 0;
+        var status = doc.payStatus || (isQuote ? "Open" : "Unpaid");
+        var isActive = !isProformaActive() && S.recNo && S.recNo === doc.invNo;
+        return '<div class="bill-card' + (isActive ? ' active' : '') + '" data-kind="standard" data-inv="' + esc(doc.invNo) + '">' +
+          '<div class="bill-card-top">' +
+            '<div><span class="bill-type' + (isQuote ? ' quote' : '') + '">' + (isQuote ? 'Quotation' : 'Tax Invoice') + '</span>' +
+            '<div class="bill-no">' + esc(doc.invNo) + '</div></div>' +
+            '<span class="status-badge ' + esc(statusClass(status)) + '">' + esc(status) + '</span>' +
+          '</div>' +
+          '<div class="bill-cust" title="' + esc(cust) + '">' + esc(cust) + '</div>' +
+          '<div class="bill-meta"><span>Date: ' + esc(dmy(doc.supplyDate) || "—") + '</span><span>' + itemCount + ' item' + (itemCount === 1 ? '' : 's') + '</span></div>' +
+          '<div class="bill-card-foot">' +
+            '<div class="bill-amt">₹ ' + money(total) + '</div>' +
+            '<div class="bill-actions">' +
+              '<button type="button" class="btn-small btn-edit-bill" data-kind="standard" data-inv="' + esc(doc.invNo) + '">✏️ Edit</button>' +
+              '<button type="button" class="btn-small btn-pdf-bill" data-kind="standard" data-inv="' + esc(doc.invNo) + '" title="Download / Print PDF">📄 PDF</button>' +
+              '<button type="button" class="btn-small btn-danger btn-del-bill" data-kind="standard" data-inv="' + esc(doc.invNo) + '" title="Delete bill">🗑</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+
+      function renderProformaCard(doc) {
+        var cust = (doc.billTo && doc.billTo.name) || (doc.rawFormState && doc.rawFormState.billName) || "Unnamed Customer";
+        var total = doc.totals && doc.totals.grandTotal != null ? Number(doc.totals.grandTotal) : 0;
+        var itemCount = Array.isArray(doc.items) ? doc.items.length : 0;
+        var status = doc.payStatus || "Unpaid";
+        var activeState = window.ProformaApp ? window.ProformaApp.state() : {};
+        var isActive = isProformaActive() && activeState.recNo && activeState.recNo === doc.proformaNo;
+        return '<div class="bill-card' + (isActive ? ' active' : '') + '" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '">' +
+          '<div class="bill-card-top">' +
+            '<div><span class="bill-type proforma">Proforma Invoice</span>' +
+            '<div class="bill-no">' + esc(doc.proformaNo) + '</div></div>' +
+            '<span class="status-badge ' + esc(statusClass(status)) + '">' + esc(status) + '</span>' +
+          '</div>' +
+          '<div class="bill-cust" title="' + esc(cust) + '">' + esc(cust) + '</div>' +
+          '<div class="bill-meta"><span>Date: ' + esc(dmy(doc.date) || "—") + '</span><span>' + itemCount + ' item' + (itemCount === 1 ? '' : 's') + '</span></div>' +
+          '<div class="bill-card-foot">' +
+            '<div class="bill-amt">₹ ' + money(total) + '</div>' +
+            '<div class="bill-actions">' +
+              '<button type="button" class="btn-small btn-edit-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '">✏️ Edit</button>' +
+              '<button type="button" class="btn-small btn-pdf-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '" title="Download / Print PDF">📄 PDF</button>' +
+              '<button type="button" class="btn-small btn-danger btn-del-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '" title="Delete Proforma Invoice">🗑</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+
       function renderPrevBillsGrid() {
         var grid = $("#prevBillsGrid"), cnt = $("#prevBillsCount");
         if (!grid) return;
         var q = String(($("#prevBillsSearch") && $("#prevBillsSearch").value) || "").trim().toLowerCase();
         var st = String(($("#prevBillsStatus") && $("#prevBillsStatus").value) || "").trim();
 
-        var filtered = prevBillsList.filter(function (doc) {
+        var filteredStd = prevBillsList.filter(function (doc) {
+          if (prevTypeFilter === "proforma") return false;
           if (prevTypeFilter && doc.docType !== prevTypeFilter) return false;
           if (st && String(doc.payStatus || "") !== st) return false;
           if (q) {
@@ -727,36 +850,46 @@ if (localStorage.getItem('selectedInvoice')) {
           return true;
         });
 
-        if (cnt) cnt.textContent = String(filtered.length);
-        if (!filtered.length) {
+        var filteredPi = prevProformaList.filter(function (doc) {
+          if (prevTypeFilter && prevTypeFilter !== "proforma") return false;
+          if (st && String(doc.payStatus || "") !== st) return false;
+          if (q) {
+            var cust = (doc.billTo && doc.billTo.name) || (doc.rawFormState && doc.rawFormState.billName) || "";
+            var gstin = (doc.billTo && doc.billTo.gstin) || "";
+            var hay = [doc.proformaNo, cust, gstin, doc.payStatus].join(" ").toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        var totalCount = filteredStd.length + filteredPi.length;
+        if (cnt) cnt.textContent = String(totalCount);
+
+        if (!totalCount) {
           grid.innerHTML = '<div class="bills-empty">No matching saved bills found.</div>';
           return;
         }
 
-        grid.innerHTML = filtered.map(function (doc) {
-          var isQuote = doc.docType === "quotation";
-          var cust = (doc.receiver && doc.receiver.name) || (doc.rawFormState && doc.rawFormState.bName) || "Unnamed Customer";
-          var total = doc.totals && doc.totals.grandTotal != null ? Number(doc.totals.grandTotal) : 0;
-          var itemCount = Array.isArray(doc.items) ? doc.items.length : 0;
-          var status = doc.payStatus || (isQuote ? "Open" : "Unpaid");
-          var isActive = S.recNo && S.recNo === doc.invNo;
-          return '<div class="bill-card' + (isActive ? ' active' : '') + '" data-inv="' + esc(doc.invNo) + '">' +
-            '<div class="bill-card-top">' +
-              '<div><span class="bill-type' + (isQuote ? ' quote' : '') + '">' + (isQuote ? 'Quotation' : 'Tax Invoice') + '</span>' +
-              '<div class="bill-no">' + esc(doc.invNo) + '</div></div>' +
-              '<span class="status-badge ' + esc(statusClass(status)) + '">' + esc(status) + '</span>' +
-            '</div>' +
-            '<div class="bill-cust" title="' + esc(cust) + '">' + esc(cust) + '</div>' +
-            '<div class="bill-meta"><span>Date: ' + esc(dmy(doc.supplyDate) || "—") + '</span><span>' + itemCount + ' item' + (itemCount === 1 ? '' : 's') + '</span></div>' +
-            '<div class="bill-card-foot">' +
-              '<div class="bill-amt">₹ ' + money(total) + '</div>' +
-              '<div class="bill-actions">' +
-                '<button type="button" class="btn-small btn-edit-bill" data-inv="' + esc(doc.invNo) + '">✏️ Edit</button>' +
-                '<button type="button" class="btn-small btn-danger btn-del-bill" data-inv="' + esc(doc.invNo) + '" title="Delete bill">🗑</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>';
-        }).join("");
+        if (prevTypeFilter === "proforma") {
+          grid.innerHTML = filteredPi.map(renderProformaCard).join("");
+          return;
+        }
+        if (prevTypeFilter === "invoice" || prevTypeFilter === "quotation") {
+          grid.innerHTML = filteredStd.map(renderStandardCard).join("");
+          return;
+        }
+
+        // In "All" view, display Proforma Invoices separately from Tax Invoices & Quotations
+        var html = "";
+        if (filteredPi.length) {
+          html += '<div class="bills-section-head"><span>Proforma Invoices (proforma_invoices)</span><span>' + filteredPi.length + '</span></div>';
+          html += filteredPi.map(renderProformaCard).join("");
+        }
+        if (filteredStd.length) {
+          html += '<div class="bills-section-head"><span>Tax Invoices &amp; Quotations (invoices)</span><span>' + filteredStd.length + '</span></div>';
+          html += filteredStd.map(renderStandardCard).join("");
+        }
+        grid.innerHTML = html;
       }
 
       async function deleteBillFromModal(invNo) {
@@ -778,6 +911,24 @@ if (localStorage.getItem('selectedInvoice')) {
           }
         } catch (e) {
           setMsg("Error deleting bill from server.", true);
+        }
+      }
+
+      async function deleteProformaFromModal(proformaNo) {
+        if (!confirm("Delete Proforma Invoice " + proformaNo + " permanently from proforma_invoices?")) return;
+        try {
+          var res = await fetch(window.apiUrl("/api/proforma-invoices/" + encodeURIComponent(proformaNo)), { method: "DELETE" });
+          var data = await res.json();
+          if (data && data.success) {
+            prevProformaList = prevProformaList.filter(function (d) { return d.proformaNo !== proformaNo; });
+            if (window.ProformaApp) window.ProformaApp.clearActiveRec(proformaNo);
+            renderPrevBillsGrid();
+            setMsg("Deleted Proforma Invoice " + proformaNo + " from proforma_invoices.", false);
+          } else {
+            setMsg((data && data.message) || "Could not delete Proforma Invoice.", true);
+          }
+        } catch (e) {
+          setMsg("Error deleting Proforma Invoice from server.", true);
         }
       }
 
@@ -805,8 +956,7 @@ if (localStorage.getItem('selectedInvoice')) {
         prevBillsTypeTabs.addEventListener("click", function (e) {
           var btn = e.target.closest(".pill");
           if (!btn) return;
-          prevTypeFilter = btn.getAttribute("data-type") || "";
-          $$(".pill", prevBillsTypeTabs).forEach(function (p) { p.classList.toggle("on", p === btn); });
+          setPrevFilterTab(btn.getAttribute("data-type") || "");
           renderPrevBillsGrid();
         });
       }
@@ -816,20 +966,54 @@ if (localStorage.getItem('selectedInvoice')) {
           var delBtn = e.target.closest(".btn-del-bill");
           if (delBtn) {
             e.stopPropagation();
-            deleteBillFromModal(delBtn.getAttribute("data-inv"));
+            if (delBtn.getAttribute("data-kind") === "proforma") {
+              deleteProformaFromModal(delBtn.getAttribute("data-inv"));
+            } else {
+              deleteBillFromModal(delBtn.getAttribute("data-inv"));
+            }
+            return;
+          }
+          var pdfBtn = e.target.closest(".btn-pdf-bill");
+          if (pdfBtn) {
+            e.stopPropagation();
+            var pInv = pdfBtn.getAttribute("data-inv");
+            if (pdfBtn.getAttribute("data-kind") === "proforma") {
+              var piDoc = prevProformaList.find(function (d) { return d.proformaNo === pInv; });
+              if (piDoc && window.ProformaApp) {
+                window.ProformaApp.loadIntoEditor(piDoc);
+                tab("preview");
+                setTimeout(function () { window.print(); }, 180);
+              }
+            } else {
+              var sDoc = prevBillsList.find(function (d) { return d.invNo === pInv; });
+              if (sDoc) {
+                loadInvoiceIntoEditor(sDoc);
+                tab("preview");
+                setTimeout(function () { window.print(); }, 180);
+              }
+            }
             return;
           }
           var card = e.target.closest(".bill-card");
           if (!card) return;
           var invNo = card.getAttribute("data-inv");
-          var doc = prevBillsList.find(function (d) { return d.invNo === invNo; });
-          if (doc) loadInvoiceIntoEditor(doc);
+          if (card.getAttribute("data-kind") === "proforma") {
+            var piDoc = prevProformaList.find(function (d) { return d.proformaNo === invNo; });
+            if (piDoc && window.ProformaApp) window.ProformaApp.loadIntoEditor(piDoc);
+          } else {
+            var doc = prevBillsList.find(function (d) { return d.invNo === invNo; });
+            if (doc) loadInvoiceIntoEditor(doc);
+          }
         });
       }
 
-      syncNextNoFromDb();
-      updateEditModeUI();
+      var savedMode = "";
+      try { savedMode = localStorage.getItem(ACTIVE_MODE_KEY) || ""; } catch (e) {}
+      if (savedMode === "proforma") {
+        activateMode("proforma");
+      } else {
+        activateMode(S.docType === "quotation" ? "quotation" : "invoice");
+      }
 
-      syncForm(); renderItems(); render();
-      window.__invoice = { applyDocType: applyDocType, nextInvNo: nextInvNo, saveRecord: saveRecord, saveToMongoDb: saveToMongoDb, openPrevBills: openPrevBills, loadInvoiceIntoEditor: loadInvoiceIntoEditor, compute: compute, amountWords: amountWords, state: function () { return S } };
+      window.__invoice = { activateMode: activateMode, applyDocType: applyDocType, nextInvNo: nextInvNo, saveRecord: saveRecord, saveToMongoDb: saveToMongoDb, openPrevBills: openPrevBills, loadInvoiceIntoEditor: loadInvoiceIntoEditor, compute: compute, amountWords: amountWords, state: function () { return S } };
     })();

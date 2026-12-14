@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "migrate:proforma": "node migrations/001_create_proforma_invoices.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

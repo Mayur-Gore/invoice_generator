@@ -14,7 +14,7 @@
   try {
     var override = localStorage.getItem('techwave_api_url');
     if (override) baseUrl = override.replace(/\/+$/, '');
-  } catch (e) {}
+  } catch (e) { }
 
   window.TECHWAVE_API_BASE = baseUrl.replace(/\/+$/, '');
   window.apiUrl = function (path) {
