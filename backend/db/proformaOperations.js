@@ -96,6 +96,7 @@ function buildProformaPayload(data, proformaNo) {
         return {
           sno: Number(it.sno) || idx + 1,
           desc: String(it.desc || ''),
+          hsn: String(it.hsn || ''),
           amount,
           taxable,
           gst,

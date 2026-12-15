@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const proformaItemSchema = new mongoose.Schema({
   sno: { type: Number, required: true, default: 1 },
   desc: { type: String, default: '' },
+  hsn: { type: String, default: '' },
   amount: { type: Number, default: 0, min: 0 },
   taxable: { type: Number, default: 0, min: 0 },
   gst: { type: Number, default: 18, min: 0 },

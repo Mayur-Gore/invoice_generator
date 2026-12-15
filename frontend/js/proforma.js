@@ -48,7 +48,7 @@
   }
 
   function blankItem() {
-    return { desc: "", amount: 0, gst: 18 };
+    return { desc: "", hsn: "", amount: 0, gst: 18 };
   }
 
   function defaults() {
@@ -258,11 +258,12 @@
       '</div>' +
       '</div>';
 
-    // Items Table: S. No | Description | Amount | Taxable Value | CGST (Rate, Amount) | SGST (Rate, Amount) | Total Amount
+    // Items Table: S. No | Description | HSN Code | Amount | Taxable Value | CGST (Rate, Amount) | SGST (Rate, Amount) | Total Amount
     h += '<table class="items pi-items">' +
       '<thead><tr>' +
         '<th rowspan="2" class="wrap">S. No</th>' +
-        '<th rowspan="2" class="wrap" style="min-width:42mm">Description</th>' +
+        '<th rowspan="2" class="wrap" style="min-width:34mm">Description</th>' +
+        '<th rowspan="2" class="wrap">HSN Code</th>' +
         '<th rowspan="2">Amount</th>' +
         '<th rowspan="2" class="wrap">Taxable Value</th>' +
         '<th colspan="2">CGST</th>' +
@@ -276,6 +277,7 @@
       h += '<tr>' +
         '<td class="c">' + r.sno + '</td>' +
         '<td class="desc">' + esc(r.it.desc) + '</td>' +
+        '<td class="c">' + esc(r.it.hsn) + '</td>' +
         '<td class="n">' + money(r.amount) + '</td>' +
         '<td class="n">' + money(r.taxable) + '</td>' +
         '<td class="c">' + pct(r.cgstRate) + '</td>' +
@@ -288,11 +290,11 @@
 
     var fillMm = Math.max(0, 4 - c.rows.length) * 9;
     if (fillMm) {
-      h += '<tr class="fill" style="height:' + fillMm + 'mm">' + new Array(10).join("<td></td>") + '</tr>';
+      h += '<tr class="fill" style="height:' + fillMm + 'mm">' + new Array(11).join("<td></td>") + '</tr>';
     }
 
     h += '<tr style="font-weight:700;background:#f5f8ff">' +
-      '<td colspan="2" class="n" style="border-top:1px solid #333">Sub-total</td>' +
+      '<td colspan="3" class="n" style="border-top:1px solid #333">Sub-total</td>' +
       '<td class="n" style="border-top:1px solid #333">' + money(c.sum.amount) + '</td>' +
       '<td class="n" style="border-top:1px solid #333">' + money(c.sum.taxable) + '</td>' +
       '<td style="border-top:1px solid #333"></td>' +
@@ -358,9 +360,10 @@
         (P.items.length > 1 ? '<button type="button" class="btn-small btn-danger" data-pi-del="' + i + '">Remove</button>' : '') +
         '</div>' +
         '<div style="margin-bottom:8px"><label>Description</label><textarea data-pi-i="' + i + '" data-pi-f="desc" rows="2" placeholder="Item description">' + esc(it.desc) + '</textarea></div>' +
-        '<div class="grid2">' +
+        '<div class="grid3">' +
+          '<div><label>HSN Code</label><input data-pi-i="' + i + '" data-pi-f="hsn" value="' + esc(it.hsn) + '" placeholder="HSN"></div>' +
           '<div><label>Amount (₹)</label><input type="number" min="0" step="any" data-pi-i="' + i + '" data-pi-f="amount" value="' + esc(it.amount) + '"></div>' +
-          '<div><label>GST % (split CGST + SGST)</label><input type="number" min="0" step="any" data-pi-i="' + i + '" data-pi-f="gst" value="' + esc(it.gst) + '"></div>' +
+          '<div><label>GST %</label><input type="number" min="0" step="any" data-pi-i="' + i + '" data-pi-f="gst" value="' + esc(it.gst) + '"></div>' +
         '</div>';
       box.appendChild(d);
     });
@@ -523,6 +526,7 @@
         return {
           sno: r.sno,
           desc: r.it.desc || "",
+          hsn: r.it.hsn || "",
           amount: r.amount,
           taxable: r.taxable,
           gst: r.gst,
@@ -680,6 +684,7 @@
       base.items = doc.items.map(function (it) {
         return {
           desc: it.desc || "",
+          hsn: it.hsn || "",
           amount: it.amount != null ? it.amount : 0,
           gst: it.gst != null ? it.gst : 18
         };
