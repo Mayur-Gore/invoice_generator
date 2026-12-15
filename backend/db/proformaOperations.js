@@ -12,11 +12,11 @@ function currentFY(d = new Date()) {
 }
 
 function formatProformaNo(seq, fy) {
-  return `PI-${String(seq).padStart(3, '0')}/${fy}`;
+  return `I-${String(seq).padStart(3, '0')}/${fy}`;
 }
 
 function parseProformaNo(no, fy) {
-  const re = new RegExp(`^\\s*PI-(\\d+)\\s*/\\s*(${fy})\\s*$`);
+  const re = new RegExp(`^\\s*(?:I|PI)-(\\d+)\\s*/\\s*(${fy})\\s*$`);
   const m = re.exec(String(no || ''));
   return m ? parseInt(m[1], 10) : 0;
 }
@@ -25,7 +25,7 @@ function parseProformaNo(no, fy) {
  * Sync and return the highest sequence number across proforma_invoices and proforma_counters for an FY.
  */
 async function getMaxProformaSeq(fy) {
-  const regex = new RegExp(`^PI-(\\d+)/${fy}$`);
+  const regex = new RegExp(`^(?:I|PI)-(\\d+)/${fy}$`);
   const [docs, counter] = await Promise.all([
     ProformaInvoice.find({ proformaNo: { $regex: regex } }).select('proformaNo').lean(),
     ProformaCounter.findOne({ fy }).lean()
@@ -120,7 +120,6 @@ function buildProformaPayload(data, proformaNo) {
 
   return {
     proformaNo,
-    date: String(data.date || ''),
     dateOfInvoice: String(data.dateOfInvoice || ''),
     payStatus: String(data.payStatus || ''),
 

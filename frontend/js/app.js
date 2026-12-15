@@ -814,18 +814,18 @@ if (localStorage.getItem('selectedInvoice')) {
         var isActive = isProformaActive() && activeState.recNo && activeState.recNo === doc.proformaNo;
         return '<div class="bill-card' + (isActive ? ' active' : '') + '" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '">' +
           '<div class="bill-card-top">' +
-            '<div><span class="bill-type proforma">Proforma Invoice</span>' +
+            '<div><span class="bill-type proforma">Invoice</span>' +
             '<div class="bill-no">' + esc(doc.proformaNo) + '</div></div>' +
             '<span class="status-badge ' + esc(statusClass(status)) + '">' + esc(status) + '</span>' +
           '</div>' +
           '<div class="bill-cust" title="' + esc(cust) + '">' + esc(cust) + '</div>' +
-          '<div class="bill-meta"><span>Date: ' + esc(dmy(doc.date) || "—") + '</span><span>' + itemCount + ' item' + (itemCount === 1 ? '' : 's') + '</span></div>' +
+          '<div class="bill-meta"><span>Date of Invoice: ' + esc(dmy(doc.dateOfInvoice || doc.date) || "—") + '</span><span>' + itemCount + ' item' + (itemCount === 1 ? '' : 's') + '</span></div>' +
           '<div class="bill-card-foot">' +
             '<div class="bill-amt">₹ ' + money(total) + '</div>' +
             '<div class="bill-actions">' +
               '<button type="button" class="btn-small btn-edit-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '">✏️ Edit</button>' +
               '<button type="button" class="btn-small btn-pdf-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '" title="Download / Print PDF">📄 PDF</button>' +
-              '<button type="button" class="btn-small btn-danger btn-del-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '" title="Delete Proforma Invoice">🗑</button>' +
+              '<button type="button" class="btn-small btn-danger btn-del-bill" data-kind="proforma" data-inv="' + esc(doc.proformaNo) + '" title="Delete Invoice">🗑</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -879,10 +879,10 @@ if (localStorage.getItem('selectedInvoice')) {
           return;
         }
 
-        // In "All" view, display Proforma Invoices separately from Tax Invoices & Quotations
+        // In "All" view, display Invoices (proforma_invoices) separately from Tax Invoices & Quotations
         var html = "";
         if (filteredPi.length) {
-          html += '<div class="bills-section-head"><span>Proforma Invoices (proforma_invoices)</span><span>' + filteredPi.length + '</span></div>';
+          html += '<div class="bills-section-head"><span>Invoices (proforma_invoices)</span><span>' + filteredPi.length + '</span></div>';
           html += filteredPi.map(renderProformaCard).join("");
         }
         if (filteredStd.length) {
@@ -915,7 +915,7 @@ if (localStorage.getItem('selectedInvoice')) {
       }
 
       async function deleteProformaFromModal(proformaNo) {
-        if (!confirm("Delete Proforma Invoice " + proformaNo + " permanently from proforma_invoices?")) return;
+        if (!confirm("Delete Invoice " + proformaNo + " permanently from proforma_invoices?")) return;
         try {
           var res = await fetch(window.apiUrl("/api/proforma-invoices/" + encodeURIComponent(proformaNo)), { method: "DELETE" });
           var data = await res.json();
@@ -923,12 +923,12 @@ if (localStorage.getItem('selectedInvoice')) {
             prevProformaList = prevProformaList.filter(function (d) { return d.proformaNo !== proformaNo; });
             if (window.ProformaApp) window.ProformaApp.clearActiveRec(proformaNo);
             renderPrevBillsGrid();
-            setMsg("Deleted Proforma Invoice " + proformaNo + " from proforma_invoices.", false);
+            setMsg("Deleted Invoice " + proformaNo + " from proforma_invoices.", false);
           } else {
-            setMsg((data && data.message) || "Could not delete Proforma Invoice.", true);
+            setMsg((data && data.message) || "Could not delete Invoice.", true);
           }
         } catch (e) {
-          setMsg("Error deleting Proforma Invoice from server.", true);
+          setMsg("Error deleting Invoice from server.", true);
         }
       }
 

@@ -24,8 +24,7 @@ const proformaInvoiceSchema = new mongoose.Schema(
       trim: true,
       index: true
     },
-    date: { type: String, default: '', index: true },
-    dateOfInvoice: { type: String, default: '' },
+    dateOfInvoice: { type: String, default: '', index: true },
     payStatus: { type: String, default: '', index: true },
 
     // FROM Information

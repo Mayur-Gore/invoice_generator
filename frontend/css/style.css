@@ -405,6 +405,11 @@ details.card[open] summary {
   border-right: 1px solid #333
 }
 
+.meta>div.meta-full {
+  grid-column: 1 / -1;
+  border-right: 0
+}
+
 .meta b {
   font-weight: 700
 }

@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
 
 /**
  * GET /api/proforma-invoices/next-no
- * Get next sequential Proforma Invoice number (PI-001/2026-27)
+ * Get next sequential Invoice number (I-001/2026-27)
  */
 router.get('/next-no', async (req, res) => {
   try {
@@ -59,7 +59,7 @@ router.get('/id/:id', async (req, res) => {
   try {
     const doc = await proformaOps.getProformaInvoiceById(req.params.id);
     if (!doc) {
-      return res.status(404).json({ success: false, message: 'Proforma Invoice not found.' });
+      return res.status(404).json({ success: false, message: 'Invoice not found.' });
     }
     res.json({ success: true, data: doc });
   } catch (error) {
@@ -75,7 +75,7 @@ router.get('/*proformaNo', async (req, res) => {
     const proformaNo = resolveProformaNo(req.params.proformaNo);
     const doc = await proformaOps.getProformaInvoiceByNo(proformaNo);
     if (!doc) {
-      return res.status(404).json({ success: false, message: 'Proforma Invoice not found.' });
+      return res.status(404).json({ success: false, message: 'Invoice not found.' });
     }
     res.json({ success: true, data: doc });
   } catch (error) {
@@ -92,7 +92,7 @@ router.post('/', async (req, res) => {
     const saved = await proformaOps.saveProformaInvoice(req.body);
     res.status(200).json({
       success: true,
-      message: `Proforma Invoice ${saved.proformaNo} successfully saved to proforma_invoices.`,
+      message: `Invoice ${saved.proformaNo} successfully saved to proforma_invoices.`,
       data: saved
     });
   } catch (error) {
@@ -112,7 +112,7 @@ router.put('/id/:id', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `Proforma Invoice ${updated.proformaNo} updated successfully.`,
+      message: `Invoice ${updated.proformaNo} updated successfully.`,
       data: updated
     });
   } catch (error) {
@@ -132,7 +132,7 @@ router.put('/*proformaNo', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `Proforma Invoice ${updated.proformaNo} updated successfully.`,
+      message: `Invoice ${updated.proformaNo} updated successfully.`,
       data: updated
     });
   } catch (error) {
@@ -151,7 +151,7 @@ router.delete('/id/:id', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `Proforma Invoice ${deleted.proformaNo} deleted successfully.`
+      message: `Invoice ${deleted.proformaNo} deleted successfully.`
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -170,7 +170,7 @@ router.delete('/*proformaNo', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `Proforma Invoice ${proformaNo} deleted successfully.`
+      message: `Invoice ${proformaNo} deleted successfully.`
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

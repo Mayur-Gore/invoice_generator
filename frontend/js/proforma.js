@@ -56,7 +56,6 @@
       recId: "",
       recNo: "",
       proformaNo: "",
-      date: today(),
       dateOfInvoice: today(),
       payStatus: "",
 
@@ -98,6 +97,7 @@
     var saved = JSON.parse(localStorage.getItem(KEY) || "null");
     if (saved && typeof saved === "object") {
       P = Object.assign(defaults(), saved);
+      delete P.date;
       if (!P.items || !P.items.length) P.items = [blankItem()];
     }
   } catch (e) {}
@@ -111,23 +111,24 @@
   if (!P.bankIfscCode) P.bankIfscCode = D0.bankIfscCode;
   if (!P.bankName) P.bankName = D0.bankName;
 
-  /* ---------- Independent Proforma Numbering (PI-001/2026-27) ---------- */
+  /* ---------- Independent Invoice Numbering (I-001/2026-27) ---------- */
   function fyOf(d) {
     d = d || new Date();
     var y = d.getFullYear(), m = d.getMonth() + 1, a = m >= 4 ? y : y - 1;
     return a + "-" + String((a + 1) % 100).padStart(2, "0");
   }
-  var NO_RE = /^\s*PI-(\d+)\s*\/\s*(\d{4}-\d{2})\s*$/;
+  var NO_RE = /^\s*I-(\d+)\s*\/\s*(\d{4}-\d{2})\s*$/;
+  var ANY_NO_RE = /^\s*(?:I|PI)-(\d+)\s*\/\s*(\d{4}-\d{2})\s*$/;
   function isValidNo(no) { return NO_RE.test(String(no || "")); }
   function seqOf(no, fy) {
-    var m = NO_RE.exec(String(no || ""));
+    var m = ANY_NO_RE.exec(String(no || ""));
     return m && m[2] === fy ? parseInt(m[1], 10) : 0;
   }
-  function makeNo(n, fy) { return "PI-" + String(n).padStart(3, "0") + "/" + fy; }
+  function makeNo(n, fy) { return "I-" + String(n).padStart(3, "0") + "/" + fy; }
   function readLog() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e) { return []; } }
   function readCtr() { try { return JSON.parse(localStorage.getItem(CTR_KEY) || "{}") || {}; } catch (e) { return {}; } }
   function bumpCounter(no) {
-    var m = NO_RE.exec(String(no || ""));
+    var m = ANY_NO_RE.exec(String(no || ""));
     if (!m) return;
     var c = readCtr(), n = parseInt(m[1], 10);
     if (!(c[m[2]] >= n)) {
@@ -152,7 +153,7 @@
     return makeNo(highestSeq(fy) + 1, fy);
   }
 
-  if (!isValidNo(P.proformaNo)) {
+  if (!isValidNo(P.proformaNo) && !P.recId && !P.recNo) {
     P.proformaNo = nextProformaNo();
     persist();
   }
@@ -229,13 +230,13 @@
       (P.fromGstin ? '<div><b>GSTIN:</b> ' + esc(P.fromGstin) + '</div>' : '') +
       '</div></div>';
 
-    h += '<div class="inv-title">Proforma Invoice</div>';
-    document.title = "Proforma Invoice" + (P.proformaNo ? " " + P.proformaNo.replace(/[\\/:*?"<>|]+/g, "-") : "") + " - Techwave Enterprises";
+    h += '<div class="inv-title">Invoice</div>';
+    document.title = "Invoice" + (P.proformaNo ? " " + P.proformaNo.replace(/[\\/:*?"<>|]+/g, "-") : "") + " - Techwave Enterprises";
 
-    // Header Info Grid: ONLY GSTIN, Date, Proforma Invoice No, Date of Invoice (no Mode of Transport, Vehicle No, P.O. No & Date, Date & Time of Supply, Place of Supply)
+    // Header Info Grid: Invoice No, Date of Invoice, and GSTIN (Date field removed)
     h += '<div class="meta">' +
-      '<div><b>GSTIN:</b> ' + uv(P.fromGstin) + '</div><div><b>Date:</b> ' + uv(dmy(P.date)) + '</div>' +
-      '<div><b>Proforma Invoice No:</b> ' + uv(P.proformaNo) + '</div><div><b>Date of Invoice:</b> ' + uv(dmy(P.dateOfInvoice)) + '</div>' +
+      '<div><b>Invoice No:</b> ' + uv(P.proformaNo) + '</div><div><b>Date of Invoice:</b> ' + uv(dmy(P.dateOfInvoice)) + '</div>' +
+      '<div class="meta-full"><b>GSTIN:</b> ' + uv(P.fromGstin) + '</div>' +
       '</div>';
 
     // Two-column FROM: and BILL TO: sections
@@ -440,13 +441,13 @@
       banner.style.display = isEdit ? "flex" : "none";
       if (isEdit) {
         $("#editBannerNo").textContent = P.proformaNo;
-        $("#editBannerSub").textContent = "Proforma Invoice" + (P.billName ? " · " + P.billName : "");
+        $("#editBannerSub").textContent = "Invoice" + (P.billName ? " · " + P.billName : "");
       }
     }
     var btnSave = $("#btnSaveDb");
     if (btnSave && !btnSave.classList.contains("ok")) {
-      btnSave.textContent = isEdit ? "💾 Update Proforma" : "💾 Save to DB";
-      btnSave.title = isEdit ? "Update this saved Proforma Invoice in proforma_invoices" : "Save this Proforma Invoice to proforma_invoices";
+      btnSave.textContent = isEdit ? "💾 Update Invoice" : "💾 Save to DB";
+      btnSave.title = isEdit ? "Update this saved Invoice in proforma_invoices" : "Save this Invoice to proforma_invoices";
     }
   }
 
@@ -478,7 +479,6 @@
       _id: P.recId || undefined,
       isEdit: isEdit,
       proformaNo: P.proformaNo,
-      date: P.date,
       dateOfInvoice: P.dateOfInvoice,
       payStatus: P.payStatus,
       from: {
@@ -551,7 +551,7 @@
         P.recId = data.data._id || P.recId;
         P.proformaNo = data.data.proformaNo || P.proformaNo;
         P.recNo = P.proformaNo;
-        upsertLog({ no: P.proformaNo, date: P.date, total: c.grand });
+        upsertLog({ no: P.proformaNo, dateOfInvoice: P.dateOfInvoice, total: c.grand });
         bumpCounter(P.proformaNo);
         persist();
         syncForm();
@@ -559,7 +559,7 @@
         updateEditModeUI();
 
         if (!silent) {
-          setMsg("✓ Proforma Invoice " + P.proformaNo + (isEdit ? " updated in proforma_invoices!" : " saved to proforma_invoices!"), false);
+          setMsg("✓ Invoice " + P.proformaNo + (isEdit ? " updated in proforma_invoices!" : " saved to proforma_invoices!"), false);
         }
         var btn = $("#btnSaveDb");
         if (btn) {
@@ -572,26 +572,26 @@
         }
         return true;
       } else {
-        if (!silent) setMsg("Proforma DB: " + ((data && data.message) || "Could not save"), true);
+        if (!silent) setMsg("Invoice DB: " + ((data && data.message) || "Could not save"), true);
         return false;
       }
     } catch (e) {
-      if (!silent) setMsg("Backend offline: Proforma Invoice saved locally on device.", false);
+      if (!silent) setMsg("Backend offline: Invoice saved locally on device.", false);
       return false;
     }
   }
 
   async function recordAndPrint() {
     saveToMongoDb(true);
-    upsertLog({ no: P.proformaNo, date: P.date, total: compute().grand });
+    upsertLog({ no: P.proformaNo, dateOfInvoice: P.dateOfInvoice, total: compute().grand });
     bumpCounter(P.proformaNo);
     persist();
-    setMsg("Proforma Invoice " + P.proformaNo + " prepared for PDF/Print.", false);
+    setMsg("Invoice " + P.proformaNo + " prepared for PDF/Print.", false);
     window.print();
   }
 
   function startNew(skipConfirm) {
-    if (!skipConfirm && !confirm("Start a new Proforma Invoice? Your company & bank details will be kept.")) return;
+    if (!skipConfirm && !confirm("Start a new Invoice? Your company & bank details will be kept.")) return;
     var d = defaults();
     d.fromName = P.fromName;
     d.fromAddress = P.fromAddress;
@@ -628,8 +628,9 @@
     base.recId = doc._id || base.recId || "";
     base.proformaNo = doc.proformaNo || base.proformaNo || "";
     base.recNo = base.proformaNo;
-    if (doc.date !== undefined) base.date = doc.date;
+    delete base.date;
     if (doc.dateOfInvoice !== undefined) base.dateOfInvoice = doc.dateOfInvoice;
+    else if (doc.date) base.dateOfInvoice = doc.date;
     if (doc.payStatus !== undefined) base.payStatus = doc.payStatus;
 
     if (doc.from) {
@@ -690,7 +691,7 @@
     updateEditModeUI();
     var modal = $("#prevBillsModal");
     if (modal) modal.style.display = "none";
-    setMsg("Loaded Proforma Invoice " + P.proformaNo + " from proforma_invoices.", false);
+    setMsg("Loaded Invoice " + P.proformaNo + " from proforma_invoices.", false);
   }
 
   function activate() {
