@@ -1196,6 +1196,16 @@ table.items.pi-items td.desc {
   min-width: 34mm;
 }
 
+.sign.pi-sign>div {
+  min-height: 18mm
+}
+
+.sign.pi-sign .l {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end
+}
+
 .status-badge {
   font-size: 11px;
   font-weight: 700;
