@@ -458,9 +458,19 @@
       var data = await res.json();
       if (data && data.success && data.nextNo && !P.recNo && !P.recId) {
         var fy = fyOf();
-        var curSeq = seqOf(P.proformaNo, fy);
         var dbSeq = seqOf(data.nextNo, fy);
-        if (dbSeq > curSeq) {
+        if (dbSeq > 0) {
+          // Keep local counter & log aligned with authoritative DB sequence (supports latest-delete reuse)
+          var c = readCtr();
+          c[fy] = dbSeq - 1;
+          try { localStorage.setItem(CTR_KEY, JSON.stringify(c)); } catch (e) {}
+          var log = readLog().filter(function (r) {
+            var s = seqOf(r.no, fy);
+            return s === 0 || s < dbSeq;
+          });
+          try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) {}
+        }
+        if (P.proformaNo !== data.nextNo) {
           P.proformaNo = data.nextNo;
           persist();
           syncForm();
@@ -719,12 +729,22 @@
     syncNextNoFromDb: syncNextNoFromDb,
     state: function () { return P; },
     clearActiveRec: function (proformaNo) {
+      var fy = fyOf();
+      var log = readLog().filter(function (r) { return String(r.no).toUpperCase() !== String(proformaNo).toUpperCase(); });
+      try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) {}
+      var c = readCtr();
+      var hi = 0;
+      log.forEach(function (r) { hi = Math.max(hi, seqOf(r.no, fy)); });
+      c[fy] = hi;
+      try { localStorage.setItem(CTR_KEY, JSON.stringify(c)); } catch (e) {}
+
       if (P.recNo === proformaNo) {
         P.recNo = "";
         P.recId = "";
         persist();
         updateEditModeUI();
       }
+      syncNextNoFromDb();
     }
   };
 })();

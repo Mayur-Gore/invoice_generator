@@ -147,14 +147,14 @@ router.delete('/id/:id', async (req, res) => {
   try {
     const deleted = await proformaOps.deleteProformaInvoiceById(req.params.id);
     if (!deleted) {
-      return res.status(404).json({ success: false, message: 'Proforma Invoice not found.' });
+      return res.status(404).json({ success: false, message: 'Invoice not found.' });
     }
     res.json({
       success: true,
       message: `Invoice ${deleted.proformaNo} deleted successfully.`
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
 });
 
@@ -166,14 +166,14 @@ router.delete('/*proformaNo', async (req, res) => {
     const proformaNo = resolveProformaNo(req.params.proformaNo);
     const deleted = await proformaOps.deleteProformaInvoiceByNo(proformaNo);
     if (!deleted) {
-      return res.status(404).json({ success: false, message: 'Proforma Invoice not found.' });
+      return res.status(404).json({ success: false, message: 'Invoice not found.' });
     }
     res.json({
       success: true,
       message: `Invoice ${proformaNo} deleted successfully.`
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
 });
 

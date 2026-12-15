@@ -919,13 +919,15 @@ if (localStorage.getItem('selectedInvoice')) {
         try {
           var res = await fetch(window.apiUrl("/api/proforma-invoices/" + encodeURIComponent(proformaNo)), { method: "DELETE" });
           var data = await res.json();
-          if (data && data.success) {
+          if (res.ok && data && data.success) {
             prevProformaList = prevProformaList.filter(function (d) { return d.proformaNo !== proformaNo; });
             if (window.ProformaApp) window.ProformaApp.clearActiveRec(proformaNo);
             renderPrevBillsGrid();
             setMsg("Deleted Invoice " + proformaNo + " from proforma_invoices.", false);
           } else {
-            setMsg((data && data.message) || "Could not delete Invoice.", true);
+            var errMsg = (data && data.message) || "Could not delete Invoice.";
+            setMsg(errMsg, true);
+            if (res.status === 409) alert(errMsg);
           }
         } catch (e) {
           setMsg("Error deleting Invoice from server.", true);

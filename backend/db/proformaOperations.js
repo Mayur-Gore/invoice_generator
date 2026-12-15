@@ -21,17 +21,24 @@ function parseProformaNo(no, fy) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-/**
- * Sync and return the highest sequence number across proforma_invoices and proforma_counters for an FY.
- */
-async function getMaxProformaSeq(fy) {
-  const regex = new RegExp(`^(?:I|PI)-(\\d+)/${fy}$`);
-  const [docs, counter] = await Promise.all([
-    ProformaInvoice.find({ proformaNo: { $regex: regex } }).select('proformaNo').lean(),
-    ProformaCounter.findOne({ fy }).lean()
-  ]);
+const REVERSE_DELETE_MSG =
+  'Cannot delete this invoice because it is not the latest invoice number. Please delete invoices in reverse order.';
 
-  let maxSeq = counter && counter.seq ? counter.seq : 0;
+function parseProformaParts(no) {
+  const m = /^\s*(?:I|PI)-(\d+)\s*\/\s*(\d{4}-\d{2})\s*$/.exec(String(no || ''));
+  return m ? { seq: parseInt(m[1], 10), fy: m[2] } : null;
+}
+
+/**
+ * Sync and return the highest sequence number across `proforma_invoices` for an FY.
+ */
+async function getMaxProformaSeq(fy, session = null) {
+  const regex = new RegExp(`^(?:I|PI)-(\\d+)/${fy}$`);
+  const query = ProformaInvoice.find({ proformaNo: { $regex: regex } }).select('proformaNo').lean();
+  if (session) query.session(session);
+  const docs = await query;
+
+  let maxSeq = 0;
   for (const doc of docs) {
     const seq = parseProformaNo(doc.proformaNo, fy);
     if (seq > maxSeq) maxSeq = seq;
@@ -40,10 +47,9 @@ async function getMaxProformaSeq(fy) {
 }
 
 /**
- * Preview next sequential Proforma Invoice number (PI-001/2026-27) without consuming it.
+ * Preview next sequential Invoice number (I-001/2026-27) without consuming it.
  */
-async function getNextProformaNumber() {
-  const fy = currentFY();
+async function getNextProformaNumber(fy = currentFY()) {
   if (!isConnected()) {
     return formatProformaNo(1, fy);
   }
@@ -52,31 +58,17 @@ async function getNextProformaNumber() {
 }
 
 /**
- * Atomically allocate a guaranteed-unique Proforma Invoice number for concurrent creations.
+ * Atomically allocate the next sequential Invoice number (`maxSeq + 1`) inside a session.
  */
-async function allocateUniqueProformaNumber(fy = currentFY()) {
-  const maxSeq = await getMaxProformaSeq(fy);
-
-  // Ensure counter is at least maxSeq before incrementing
+async function allocateNextProformaNumber(fy = currentFY(), session = null) {
+  const maxSeq = await getMaxProformaSeq(fy, session);
+  const nextSeq = maxSeq + 1;
   await ProformaCounter.findOneAndUpdate(
     { fy },
-    { $max: { seq: maxSeq } },
-    { upsert: true }
+    { $set: { seq: nextSeq } },
+    { upsert: true, session: session || undefined }
   );
-
-  for (let attempt = 0; attempt < 25; attempt++) {
-    const updated = await ProformaCounter.findOneAndUpdate(
-      { fy },
-      { $inc: { seq: 1 } },
-      { returnDocument: 'after', upsert: true }
-    );
-    const candidate = formatProformaNo(updated.seq, fy);
-    const exists = await ProformaInvoice.exists({ proformaNo: candidate });
-    if (!exists) {
-      return candidate;
-    }
-  }
-  throw new Error('Could not allocate a unique Proforma Invoice number.');
+  return formatProformaNo(nextSeq, fy);
 }
 
 function r2(n) {
@@ -177,7 +169,30 @@ function buildProformaPayload(data, proformaNo) {
 }
 
 /**
+ * Run a callback inside a MongoDB transaction (falls back to non-transactional if standalone).
+ */
+async function runWithTransaction(fn) {
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      result = await fn(session);
+    });
+    return result;
+  } catch (err) {
+    if (err && /Transaction numbers are only allowed on a replica set/i.test(err.message)) {
+      return await fn(null);
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/**
  * Create a new Proforma Invoice or update an existing one exclusively in `proforma_invoices`.
+ * New invoices always get the next sequential number (`maxSeq + 1`) in their financial year,
+ * reusing the latest deleted number if the latest invoice was deleted.
  */
 async function saveProformaInvoice(data) {
   if (!isConnected()) {
@@ -190,10 +205,10 @@ async function saveProformaInvoice(data) {
   if (isEdit) {
     const filter = data._id ? { _id: data._id } : { proformaNo: requestedNo };
     if (!requestedNo && !data._id) {
-      throw new Error('Proforma Invoice Number or ID is required for update.');
+      throw new Error('Invoice Number or ID is required for update.');
     }
     const existing = await ProformaInvoice.findOne(filter);
-    const finalNo = requestedNo || (existing && existing.proformaNo) || (await allocateUniqueProformaNumber());
+    const finalNo = requestedNo || (existing && existing.proformaNo) || (await allocateNextProformaNumber());
     const payload = buildProformaPayload(data, finalNo);
     const updated = await ProformaInvoice.findOneAndUpdate(
       filter,
@@ -203,38 +218,27 @@ async function saveProformaInvoice(data) {
     return updated;
   }
 
-  // Creating a brand-new Proforma Invoice safely under concurrency
-  const fy = currentFY();
-  let proformaNo = requestedNo;
+  // Creating a brand-new Invoice inside a transaction to prevent duplicates/gaps under concurrency
+  const parsedReq = parseProformaParts(requestedNo);
+  const fy = (parsedReq && parsedReq.fy) || currentFY();
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    if (!proformaNo || (await ProformaInvoice.exists({ proformaNo }))) {
-      proformaNo = await allocateUniqueProformaNumber(fy);
-    }
-
-    const seq = parseProformaNo(proformaNo, fy);
-    if (seq > 0) {
-      await ProformaCounter.findOneAndUpdate(
-        { fy },
-        { $max: { seq } },
-        { upsert: true }
-      );
-    }
-
-    const payload = buildProformaPayload(data, proformaNo);
     try {
-      const created = await ProformaInvoice.create(payload);
-      return created;
+      return await runWithTransaction(async (session) => {
+        const allocatedNo = await allocateNextProformaNumber(fy, session);
+        const payload = buildProformaPayload(data, allocatedNo);
+        const docs = await ProformaInvoice.create([payload], session ? { session } : undefined);
+        return Array.isArray(docs) ? docs[0] : docs;
+      });
     } catch (err) {
-      if (err && err.code === 11000) {
-        proformaNo = '';
+      if (err && err.code === 11000 && attempt < 4) {
         continue;
       }
       throw err;
     }
   }
 
-  throw new Error('Failed to create Proforma Invoice with a unique number after retries.');
+  throw new Error('Failed to create Invoice with a unique sequential number after retries.');
 }
 
 async function updateProformaInvoiceById(id, data) {
@@ -289,14 +293,48 @@ async function getAllProformaInvoices(options = {}) {
   return await query.exec();
 }
 
-async function deleteProformaInvoiceById(id) {
+async function deleteProformaWithReverseRule(filter) {
   if (!isConnected()) throw new Error('Database not connected.');
-  return await ProformaInvoice.findByIdAndDelete(id);
+
+  return await runWithTransaction(async (session) => {
+    const findQ = ProformaInvoice.findOne(filter);
+    if (session) findQ.session(session);
+    const target = await findQ;
+    if (!target) return null;
+
+    const parts = parseProformaParts(target.proformaNo);
+    if (parts) {
+      const maxSeq = await getMaxProformaSeq(parts.fy, session);
+      if (parts.seq !== maxSeq) {
+        const err = new Error(REVERSE_DELETE_MSG);
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+
+    const delQ = ProformaInvoice.findOneAndDelete({ _id: target._id });
+    if (session) delQ.session(session);
+    const deleted = await delQ;
+
+    if (parts) {
+      const newMaxSeq = await getMaxProformaSeq(parts.fy, session);
+      await ProformaCounter.findOneAndUpdate(
+        { fy: parts.fy },
+        { $set: { seq: newMaxSeq } },
+        { upsert: true, session: session || undefined }
+      );
+    }
+
+    return deleted;
+  });
+}
+
+async function deleteProformaInvoiceById(id) {
+  return await deleteProformaWithReverseRule({ _id: id });
 }
 
 async function deleteProformaInvoiceByNo(proformaNo) {
-  if (!isConnected()) throw new Error('Database not connected.');
-  return await ProformaInvoice.findOneAndDelete({ proformaNo: String(proformaNo).trim() });
+  return await deleteProformaWithReverseRule({ proformaNo: String(proformaNo).trim() });
 }
 
 async function getProformaStats() {
@@ -323,7 +361,7 @@ async function getProformaStats() {
 
 module.exports = {
   getNextProformaNumber,
-  allocateUniqueProformaNumber,
+  allocateNextProformaNumber,
   saveProformaInvoice,
   updateProformaInvoiceById,
   updateProformaInvoiceByNo,
