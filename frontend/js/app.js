@@ -10,7 +10,10 @@
       function today() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) }
 
       var COMPANY_KEYS = ["coAddress", "coPhone", "coEmail", "coGstin", "coState", "coStateCode", "bank"];
-      var NEW_BANK_DETAILS = "NAME: TECHWAVE ENTERPRISES\nAccount No: 21290200007492\nIFSC CODE: FDRL0002129\nBank Name: Federal Bank Ltd.";
+      var NEW_BANK_DETAILS = "NAME: TECHWAVE ENTERPRISES\nAccount No: 4168976403\nIFSC CODE: CBIN0284592\nBank Name: Central Bank Of India";
+      function isOldStandardBank(val) {
+        return !val || val.indexOf("4168976430") !== -1 || val.indexOf("21290200007492") !== -1;
+      }
       var ACTIVE_MODE_KEY = "techwave_active_mode";
       function isProformaActive() {
         var sel = $("#docTypeMaster");
@@ -42,7 +45,7 @@
       var D0 = defaults();
       if (!S.coAddress) S.coAddress = D0.coAddress;
       if (!S.coPhone || S.coPhone === "8356058098") S.coPhone = D0.coPhone;
-      if (!S.bank || S.bank.indexOf("4168976430") !== -1) S.bank = NEW_BANK_DETAILS;
+      if (isOldStandardBank(S.bank)) S.bank = NEW_BANK_DETAILS;
       if (S.terms === "1. Interest @24% will be charged on invoices not paid on due date.\n2. All disputes subject to Pune jurisdiction only.") S.terms = D0.terms;
       // Load selected invoice from previous bills view
 if (localStorage.getItem('selectedInvoice')) {
@@ -677,7 +680,7 @@ if (localStorage.getItem('selectedInvoice')) {
           if (doc.company.stateCode !== undefined) base.coStateCode = doc.company.stateCode;
           if (doc.company.bank !== undefined) base.bank = doc.company.bank;
         }
-        if (!base.bank || base.bank.indexOf("4168976430") !== -1) base.bank = NEW_BANK_DETAILS;
+        if (isOldStandardBank(base.bank)) base.bank = NEW_BANK_DETAILS;
         if (doc.receiver) {
           base.bName = doc.receiver.name != null ? doc.receiver.name : base.bName;
           base.bAddress = doc.receiver.address != null ? doc.receiver.address : base.bAddress;
